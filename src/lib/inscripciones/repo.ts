@@ -1,4 +1,5 @@
 import { PROOF_BUCKET } from "@/lib/reservations/payment-proofs";
+import { borrarArchivos, leerArchivo } from "@/lib/storage";
 import { getSupabase } from "@/lib/reservations/supabase";
 import type { FilaConsulta } from "./consulta";
 import { motivoDesdeErrorPg, motivoDesdeReason, type MotivoInscripcion } from "./errores";
@@ -235,8 +236,8 @@ export async function eliminarInscripcion(id: string): Promise<Resultado<null>> 
   // La fila ya no existe: si el bucket falla, el archivo queda huérfano pero
   // nada lo enlaza. Se registra para limpiarlo a mano.
   if (fila.archivos?.length) {
-    const borrado = await supabase.storage.from(PROOF_BUCKET).remove(fila.archivos);
-    if (borrado.error) console.error("[inscripciones] archivos sin borrar", { archivos: fila.archivos, error: errorSeguro(borrado.error) });
+    const borrado = await borrarArchivos(PROOF_BUCKET, fila.archivos);
+    if (!borrado.ok) console.error("[inscripciones] archivos sin borrar", { archivos: fila.archivos, error: borrado.error });
   }
   return { ok: true, valor: null };
 }
@@ -298,27 +299,34 @@ export async function revisarComprobante(
 }
 
 /**
- * URL firmada de dos minutos: el bucket es privado y el enlace no debe servir
- * si alguien lo copia de la pantalla del admin.
+ * El archivo de un comprobante, para que /admin/pagos/archivo/[id] lo entregue
+ * tras comprobar la sesión. MinIO no está expuesta: no hay URL que copiar.
  */
-export async function urlFirmadaComprobante(id: string): Promise<string | null> {
+export async function archivoComprobante(
+  id: string,
+): Promise<{ cuerpo: ReadableStream<Uint8Array>; tipo: string; bytes: string | null; nombre: string } | null> {
   const supabase = getSupabase();
   if (!supabase) return null;
   const { data, error } = await supabase
     .from("comprobantes")
-    .select("file_path")
+    .select("file_path, file_type")
     .eq("id", id)
-    .maybeSingle<{ file_path: string }>();
+    .maybeSingle<{ file_path: string; file_type: string | null }>();
   if (error || !data) {
     if (error) console.error("[inscripciones] no se pudo leer el comprobante", { id, error: errorSeguro(error) });
     return null;
   }
-  const firmada = await supabase.storage.from(PROOF_BUCKET).createSignedUrl(data.file_path, 120);
-  if (firmada.error) {
-    console.error("[inscripciones] no se pudo firmar la URL", { id, error: errorSeguro(firmada.error) });
+  const archivo = await leerArchivo(PROOF_BUCKET, data.file_path);
+  if (!archivo.ok) {
+    console.error("[inscripciones] no se pudo leer el archivo", { id, error: archivo.error });
     return null;
   }
-  return firmada.data.signedUrl;
+  if (!archivo.valor) return null;
+  return {
+    ...archivo.valor,
+    tipo: data.file_type ?? archivo.valor.tipo,
+    nombre: data.file_path.split("/").pop() ?? "comprobante",
+  };
 }
 
 export type ResumenInicio = {

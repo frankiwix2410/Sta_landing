@@ -4,6 +4,7 @@ import { motivoDesdeReason } from "./errores";
 import type { Correcciones } from "./formulario";
 import type { Resultado } from "./repo";
 import { errorSeguro } from "@/lib/log-error";
+import { borrarArchivos, subirArchivo } from "@/lib/storage";
 
 export type NuevoComprobante = {
   tallerId: string;
@@ -46,14 +47,9 @@ export async function guardarComprobante(
 
   const id = crypto.randomUUID();
   const ruta = `${c.tallerSlug}/${id}.${c.archivo.ext}`;
-  const bucket = supabase.storage.from(PROOF_BUCKET);
-
-  const subida = await bucket.upload(ruta, c.archivo.bytes, {
-    contentType: c.archivo.type,
-    upsert: false,
-  });
-  if (subida.error) {
-    console.error("[taller] no se pudo subir el comprobante", { ruta, error: errorSeguro(subida.error) });
+  const subida = await subirArchivo(PROOF_BUCKET, ruta, c.archivo.bytes, c.archivo.type);
+  if (!subida.ok) {
+    console.error("[taller] no se pudo subir el comprobante", { ruta, error: subida.error });
     return { ok: false, motivo: "error" };
   }
 
@@ -84,7 +80,7 @@ export async function guardarComprobante(
     };
   }
 
-  await bucket.remove([ruta]);
+  await borrarArchivos(PROOF_BUCKET, [ruta]);
   if (error || !fila) {
     console.error("[taller] no se pudo registrar el comprobante", { ruta, error: errorSeguro(error) });
     return { ok: false, motivo: "error" };

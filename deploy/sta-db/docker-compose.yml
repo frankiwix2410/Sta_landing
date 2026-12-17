@@ -1,0 +1,55 @@
+# Base de datos de STA en la VPS (reemplaza al proyecto de Supabase).
+#
+# En Dokploy: proyecto Marea → Create Service → Compose → "sta-db", pegar este
+# archivo y en Environment las tres variables de abajo (los valores están en el
+# .env.local, bloque "Base de datos en la VPS"). Sin dominios: nada de esto se
+# expone a internet; la app llega por la red dokploy-network.
+#
+#   STA_PG_PASSWORD             clave del usuario postgres
+#   STA_AUTHENTICATOR_PASSWORD  clave con la que PostgREST entra a la base
+#   STA_JWT_SECRET              firma el token que usa la app (POSTGREST_TOKEN)
+#
+# La app usa:  POSTGREST_URL=http://sta-postgrest:3000
+#
+# Los nombres llevan el prefijo "sta-" porque en dokploy-network también están
+# los servicios de otros proyectos (vetly tiene su propio "minio" y su base).
+
+services:
+  sta-postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${STA_PG_PASSWORD}
+      - POSTGRES_DB=sta
+    volumes:
+      - sta-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sta"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dokploy-network
+
+  sta-postgrest:
+    image: postgrest/postgrest:v12.2.12
+    restart: unless-stopped
+    depends_on:
+      sta-postgres:
+        condition: service_healthy
+    environment:
+      - PGRST_DB_URI=postgres://authenticator:${STA_AUTHENTICATOR_PASSWORD}@sta-postgres:5432/sta
+      - PGRST_DB_SCHEMAS=public
+      - PGRST_DB_ANON_ROLE=anon
+      - PGRST_JWT_SECRET=${STA_JWT_SECRET}
+      - PGRST_DB_POOL=10
+    networks:
+      - dokploy-network
+
+volumes:
+  sta-pgdata:
+
+networks:
+  dokploy-network:
+    external: true

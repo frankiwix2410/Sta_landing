@@ -26,7 +26,7 @@ export function motivoDesdeError(error: { code?: string } | null | undefined): M
 }
 
 export const MENSAJES_ERROR: Record<MotivoError, string> = {
-  sin_conexion: "No hay conexión con la base de datos. Revisa SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY.",
+  sin_conexion: "No hay conexión con la base de datos. Revisa POSTGREST_URL y POSTGREST_TOKEN.",
   solapamiento:
     "Ya hay otro taller publicado o cerrado en esas fechas. Cambia las fechas o finaliza el otro taller primero.",
   slug_duplicado: "Ya existe un taller con ese identificador (slug). Escribe otro.",

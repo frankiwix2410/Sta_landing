@@ -35,8 +35,8 @@ export default async function AdminPage() {
     return (
       <AdminShell titulo="Inicio">
         <p className={tarjeta}>
-          No se pudo consultar la base de datos. Revisa que SUPABASE_URL y
-          SUPABASE_SERVICE_ROLE_KEY estén configuradas.
+          No se pudo consultar la base de datos. Revisa que POSTGREST_URL y
+          POSTGREST_TOKEN estén configuradas.
         </p>
       </AdminShell>
     );

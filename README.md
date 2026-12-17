@@ -35,21 +35,33 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
-## Reservas del taller (Supabase)
+## Base de datos y archivos (VPS)
 
-Las reservas de `/taller` se guardan en Supabase y el cupo se cuenta contra la
-edición activa.
+Desde diciembre de 2026 todo corre en la VPS con Dokploy (antes en Supabase):
 
-1. **Esquema**: en Supabase, SQL Editor → pegar `supabase/schema.sql` → Run.
-   Ajusta `total_seats` en el `insert` final al cupo real.
-2. **Credenciales**: copia `.env.example` a `.env.local` y rellena
-   `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`. En Vercel, las mismas dos
-   variables en Project Settings → Environment Variables.
-3. **Edición activa**: `taller.edition` en `src/lib/taller.ts` debe coincidir con
-   el `slug` de la fila en `taller_editions`.
+- **Base**: Compose `sta-db` = Postgres 17 + PostgREST
+  ([deploy/sta-db/docker-compose.yml](deploy/sta-db/docker-compose.yml)).
+  PostgREST es el mismo servidor que había detrás de la API de Supabase, así
+  que el código sigue usando `.from()` y `.rpc()`. Sin dominio: la app llega
+  por la red `dokploy-network`.
+- **Archivos** (comprobantes): MinIO `marea-minio-llpt3k`, bucket `comprobantes`,
+  usuario `sta-app` con acceso solo a ese bucket. Sin dominio: el admin ve cada
+  archivo a través de `/admin/pagos/archivo/[id]`, que lo reenvía tras comprobar
+  la sesión.
 
-Sin esas variables la landing sigue funcionando: las reservas quedan solo en los
-logs del servidor y no se cuentan cupos.
+Variables de la app (Dokploy → sta_landing → Environment):
+
+| Variable | Valor |
+|---|---|
+| `POSTGREST_URL` | `http://sta-postgrest:3000` |
+| `POSTGREST_TOKEN` | JWT HS256 `{"role":"service_role"}` firmado con `STA_JWT_SECRET` |
+| `STORAGE_ENDPOINT` | `http://marea-minio-llpt3k-minio-1:9000` (nombre del contenedor: vetly tiene otra MinIO en la misma red) |
+| `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` | usuario `sta-app` de MinIO |
+
+Montar la base desde cero: crear el Compose, luego
+[deploy/sta-db/roles.sql](deploy/sta-db/roles.sql), el esquema
+(`supabase/migrations/` en orden, o un `pg_dump -n public`) y
+[deploy/sta-db/permisos.sql](deploy/sta-db/permisos.sql).
 
 **Operación diaria** (Supabase → Table Editor → `reservations`):
 
